@@ -2,7 +2,7 @@
 
 Install the extra and run it:
 
-    pip install "groundrag[server]"
+    pip install "groundrag-dmwebsoft[server]"
     groundrag serve            # -> http://127.0.0.1:8000
 
 The page lets you add documents and ask questions, and shows the grounded
@@ -21,7 +21,7 @@ try:
     from pydantic import BaseModel
 except ImportError as exc:  # pragma: no cover - exercised via the error message
     raise ImportError(
-        "GroundRAG's server needs FastAPI. Install it with:  pip install \"groundrag[server]\""
+        "GroundRAG's server needs FastAPI. Install it with:  pip install \"groundrag-dmwebsoft[server]\""
     ) from exc
 
 from .cli import KNOWLEDGE_BASE
@@ -61,7 +61,7 @@ def _default_rag() -> RAG:
 
 
 def create_app(rag: Optional[RAG] = None) -> "FastAPI":
-    app = FastAPI(title="GroundRAG", description="RAG you can trust.", version="0.2.1")
+    app = FastAPI(title="GroundRAG", description="RAG you can trust.", version="0.2.2")
     app.state.rag = rag or _default_rag()
 
     @app.get("/", response_class=HTMLResponse)
@@ -105,7 +105,7 @@ def main() -> int:
         import uvicorn
     except ImportError as exc:  # pragma: no cover
         raise ImportError(
-            "Running the server needs uvicorn. Install:  pip install \"groundrag[server]\""
+            "Running the server needs uvicorn. Install:  pip install \"groundrag-dmwebsoft[server]\""
         ) from exc
 
     # Env-configurable so the same server runs locally and in a container

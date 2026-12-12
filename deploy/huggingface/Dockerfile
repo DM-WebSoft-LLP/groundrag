@@ -3,7 +3,7 @@
 FROM python:3.12-slim
 
 RUN pip install --no-cache-dir \
-    "groundrag[server] @ git+https://github.com/DM-WebSoft-LLP/groundrag.git@v0.2.1"
+    "groundrag-dmwebsoft[server] @ git+https://github.com/DM-WebSoft-LLP/groundrag.git@v0.2.2"
 
 # Hugging Face routes to app_port (see README); bind to all interfaces.
 ENV GROUNDRAG_HOST=0.0.0.0 \

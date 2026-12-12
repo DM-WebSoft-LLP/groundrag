@@ -20,8 +20,12 @@ And it runs **zero-key in mock mode** — no API key, no model download, no clou
 ## Quickstart
 
 ```bash
+pip install groundrag-dmwebsoft          # from PyPI
+# or the latest from source:
 pip install git+https://github.com/DM-WebSoft-LLP/groundrag.git
 ```
+
+> The distribution is `groundrag-dmwebsoft` (the plain `groundrag` name was already taken on PyPI); the import stays `import groundrag`.
 
 ```python
 from groundrag import RAG
@@ -50,7 +54,7 @@ groundrag eval    # scorecard: guardrails ON vs OFF
 GroundRAG ships a small [FastAPI](https://fastapi.tiangolo.com/) app — a single page to add documents and ask questions (grounded answers with citations, or a clean refusal), plus a JSON API for your own app. The core library stays zero-dependency; the server is an opt-in extra.
 
 ```bash
-pip install "groundrag[server]"
+pip install "groundrag-dmwebsoft[server]"
 groundrag serve          # -> http://127.0.0.1:8000  (demo knowledge base preloaded)
 ```
 
