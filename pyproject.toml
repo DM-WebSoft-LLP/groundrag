@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "groundrag"
+version = "0.1.0"
+description = "RAG you can trust: grounded answers with enforced citations, refusal when the answer isn't in your documents, and a built-in faithfulness eval. Runs zero-key in mock mode. An AI Pod by DMAI / DM WebSoft."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "DM WebSoft LLP (DMAI)", email = "bhargav@dmwebsoft.com" }]
+keywords = ["rag", "retrieval-augmented-generation", "ai", "llm", "citations", "hallucination", "evals", "anthropic", "claude", "dmwebsoft"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = []
+
+[project.optional-dependencies]
+anthropic = ["anthropic>=0.39"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.urls]
+Homepage = "https://www.dmwebsoft.com"
+Repository = "https://github.com/DM-WebSoft-LLP/groundrag"
+
+[project.scripts]
+groundrag = "groundrag.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+# 3.9-idiomatic typing is intentional; skip the pyupgrade (UP) rules that push
+# 3.10+ syntax. Keep correctness (F), style (E), import order (I), Ruff (RUF).
+select = ["E", "F", "I", "RUF"]

@@ -1,0 +1,128 @@
+"""The GroundRAG pipeline: index documents, then answer questions with
+enforced grounding, citations, and refusal.
+"""
+
+from __future__ import annotations
+
+from typing import Dict, Iterable, List, Optional, Tuple
+
+from .chunking import chunk_document
+from .embeddings import Embedder, MockEmbedder
+from .grounding import grounding_score
+from .llm import LLM, MockLLM
+from .store import InMemoryVectorStore
+from .types import Answer, Chunk, Citation, RetrievedChunk
+
+REFUSAL = "I couldn't find an answer to that in the provided documents."
+
+
+class RAG:
+    """Retrieval-augmented generation you can trust.
+
+    Defaults run completely offline (mock embedder + extractive mock LLM), so
+    ``RAG()`` works with no API key. Swap in real components for production:
+
+        RAG(embedder=MyEmbedder(), llm=ClaudeLLM())
+
+    With ``guardrails=True`` (the default) the pipeline refuses — returns a
+    clean "not found" answer — whenever retrieval is too weak, the LLM reports
+    the answer is absent, or the answer is not grounded in the retrieved text.
+    Set ``guardrails=False`` to see the raw, ungrounded behaviour (useful for
+    demonstrating what the eval harness catches).
+    """
+
+    def __init__(
+        self,
+        embedder: Optional[Embedder] = None,
+        llm: Optional[LLM] = None,
+        store: Optional[InMemoryVectorStore] = None,
+        *,
+        retrieval_k: int = 4,
+        min_retrieval_score: float = 0.08,
+        min_grounding: float = 0.5,
+        max_chars: int = 480,
+        guardrails: bool = True,
+    ) -> None:
+        self.embedder = embedder or MockEmbedder()
+        self.llm = llm or MockLLM()
+        self.store = store or InMemoryVectorStore()
+        self.retrieval_k = retrieval_k
+        self.min_retrieval_score = min_retrieval_score
+        self.min_grounding = min_grounding
+        self.max_chars = max_chars
+        self.guardrails = guardrails
+        self._chunks: Dict[int, Chunk] = {}
+        self._next_id = 0
+
+    # -- indexing -----------------------------------------------------------
+
+    def add(self, doc_id: str, text: str, metadata: Optional[Dict[str, str]] = None) -> int:
+        chunks = chunk_document(
+            doc_id, text, max_chars=self.max_chars, start_id=self._next_id, metadata=metadata
+        )
+        for chunk in chunks:
+            self.store.add(chunk, self.embedder.embed(chunk.text))
+            self._chunks[chunk.id] = chunk
+        self._next_id += len(chunks)
+        return len(chunks)
+
+    def add_many(self, docs: Iterable[Tuple[str, str]]) -> int:
+        return sum(self.add(doc_id, text) for doc_id, text in docs)
+
+    # -- querying -----------------------------------------------------------
+
+    def ask(self, question: str) -> Answer:
+        retrieved = self.store.search(self.embedder.embed(question), k=self.retrieval_k)
+        top_score = retrieved[0].score if retrieved else 0.0
+
+        if self.guardrails and (not retrieved or top_score < self.min_retrieval_score):
+            return self._refuse(top_score, retrieved)
+
+        gen = self.llm.generate(question, retrieved)
+        if self.guardrails and not gen.found:
+            return self._refuse(top_score, retrieved)
+
+        grounding = grounding_score(gen.text, retrieved)
+        grounded = grounding >= self.min_grounding
+        if self.guardrails and not grounded:
+            return self._refuse(top_score, retrieved)
+
+        return Answer(
+            text=gen.text,
+            grounded=grounded,
+            refused=False,
+            confidence=round(top_score, 3),
+            citations=self._citations(gen.cited_ids, retrieved),
+            retrieved=retrieved,
+        )
+
+    # -- helpers ------------------------------------------------------------
+
+    def _refuse(self, top_score: float, retrieved: List[RetrievedChunk]) -> Answer:
+        return Answer(
+            text=REFUSAL,
+            grounded=False,
+            refused=True,
+            confidence=round(top_score, 3),
+            citations=[],
+            retrieved=retrieved,
+        )
+
+    def _citations(self, cited_ids: List[int], retrieved: List[RetrievedChunk]) -> List[Citation]:
+        score_by_id = {r.chunk.id: r.score for r in retrieved}
+        ids = cited_ids or ([retrieved[0].chunk.id] if retrieved else [])
+        citations: List[Citation] = []
+        for cid in ids:
+            chunk = self._chunks.get(cid)
+            if chunk is None:
+                continue
+            snippet = chunk.text if len(chunk.text) <= 160 else chunk.text[:157] + "..."
+            citations.append(
+                Citation(
+                    source=chunk.doc_id,
+                    snippet=snippet,
+                    score=round(score_by_id.get(cid, 0.0), 3),
+                    chunk_id=cid,
+                )
+            )
+        return citations
