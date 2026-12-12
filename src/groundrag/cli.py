@@ -7,6 +7,7 @@ from typing import List, Tuple
 
 from .eval import EvalCase, evaluate
 from .pipeline import RAG
+from .reranking import MockReranker
 
 # A small fictional knowledge base so the demo is self-contained and offline.
 KNOWLEDGE_BASE: List[Tuple[str, str]] = [
@@ -54,7 +55,7 @@ EVAL_CASES: List[EvalCase] = [
 
 
 def _build(guardrails: bool = True) -> RAG:
-    rag = RAG(guardrails=guardrails)
+    rag = RAG(guardrails=guardrails, reranker=MockReranker())
     rag.add_many(KNOWLEDGE_BASE)
     return rag
 
@@ -90,10 +91,15 @@ def main(argv: "list[str] | None" = None) -> int:
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("demo", help="Answer sample questions with citations and refusal.")
     sub.add_parser("eval", help="Score the pipeline with the built-in eval harness.")
+    sub.add_parser("serve", help="Run the web UI + JSON API (needs the 'server' extra).")
     args = parser.parse_args(argv)
 
     if args.command == "eval":
         _eval()
+    elif args.command == "serve":
+        from .server import main as serve_main
+
+        return serve_main()
     else:
         _demo()
     return 0

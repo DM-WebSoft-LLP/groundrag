@@ -3,6 +3,7 @@
 [![CI](https://github.com/DM-WebSoft-LLP/groundrag/actions/workflows/ci.yml/badge.svg)](https://github.com/DM-WebSoft-LLP/groundrag/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.9--3.12-3776AB?style=flat&logo=python&logoColor=white)
 ![Zero deps](https://img.shields.io/badge/runtime%20deps-0-success?style=flat)
+![Web UI + API](https://img.shields.io/badge/web%20UI%20%2B%20API-FastAPI-009688?style=flat&logo=fastapi&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat)
 ![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat)
 
@@ -44,12 +45,28 @@ groundrag demo    # grounded answers + citations, and two refusals
 groundrag eval    # scorecard: guardrails ON vs OFF
 ```
 
+## Web UI + API
+
+GroundRAG ships a small [FastAPI](https://fastapi.tiangolo.com/) app — a single page to add documents and ask questions (grounded answers with citations, or a clean refusal), plus a JSON API for your own app. The core library stays zero-dependency; the server is an opt-in extra.
+
+```bash
+pip install "groundrag[server]"
+groundrag serve          # -> http://127.0.0.1:8000  (demo knowledge base preloaded)
+```
+
+| Endpoint | Does |
+|---|---|
+| `GET /` | the web UI |
+| `POST /ask` `{ "question": "..." }` | `{ text, refused, grounded, confidence, citations[] }` |
+| `POST /documents` `{ "id": "...", "text": "..." }` | add a document (returns chunk count) |
+| `GET /docs` | auto-generated OpenAPI docs |
+
 ## How it works
 
 ```
 documents ─▶ chunk ─▶ embed ─▶ vector store
                                     │
-question ─▶ embed ─▶ retrieve top-k ┤
+question ─▶ embed ─▶ retrieve candidates ─▶ rerank ─▶ top-k
                                     ▼
                            generate (answer ONLY from context, cite chunks)
                                     ▼
@@ -63,6 +80,13 @@ question ─▶ embed ─▶ retrieve top-k ┤
 ```
 
 The generator only ever *proposes*; the pipeline verifies the answer is grounded in the retrieved text before returning it. Nothing the model says is trusted blindly.
+
+**Reranking.** Embedding search is cheap but coarse, so GroundRAG can over-fetch candidates and reorder them with a sharper `(question, passage)` scorer before generation — the standard production pattern. Pass one in; the dependency-free `MockReranker` is a lexical cross-encoder stand-in, and a real cross-encoder drops in behind the same one-method interface:
+
+```python
+from groundrag import RAG, MockReranker
+rag = RAG(reranker=MockReranker())   # over-fetch, rerank, keep the best few
+```
 
 ## The guardrails
 
@@ -111,15 +135,16 @@ from groundrag import RAG, ClaudeLLM
 
 rag = RAG(
     embedder=MySemanticEmbedder(),      # implement Embedder over any model
+    reranker=MyCrossEncoder(),          # optional: implement Reranker (one method)
     llm=ClaudeLLM(),                    # needs ANTHROPIC_API_KEY (stdlib only, no SDK)
 )
 ```
 
-`Embedder` is a tiny protocol (`embed(text) -> list[float]`, `dim`), so sentence-transformers, OpenAI, Voyage, or your own service all drop in.
+`Embedder` and `Reranker` are tiny protocols, so sentence-transformers, a cross-encoder, OpenAI, Voyage, or your own service all drop in.
 
 ## Honest limits
 
-The mock embedder matches on shared vocabulary, not meaning — great for demos and deterministic tests, not a substitute for a semantic model in production. GroundRAG raises the floor on *trust* (citations, refusal, evals); retrieval quality is still only as good as the embedder and documents you give it.
+The mock embedder and mock reranker match on shared vocabulary, not meaning — great for demos and deterministic tests, not a substitute for a semantic model or a real cross-encoder in production. GroundRAG raises the floor on *trust* (citations, refusal, evals); retrieval quality is still only as good as the embedder, reranker, and documents you give it.
 
 ## Built by DM WebSoft
 

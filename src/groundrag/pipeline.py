@@ -10,6 +10,7 @@ from .chunking import chunk_document
 from .embeddings import Embedder, MockEmbedder
 from .grounding import grounding_score
 from .llm import LLM, MockLLM
+from .reranking import Reranker
 from .store import InMemoryVectorStore
 from .types import Answer, Chunk, Citation, RetrievedChunk
 
@@ -37,7 +38,9 @@ class RAG:
         llm: Optional[LLM] = None,
         store: Optional[InMemoryVectorStore] = None,
         *,
+        reranker: Optional[Reranker] = None,
         retrieval_k: int = 4,
+        rerank_candidates: int = 0,
         min_retrieval_score: float = 0.08,
         min_grounding: float = 0.5,
         max_chars: int = 480,
@@ -46,7 +49,9 @@ class RAG:
         self.embedder = embedder or MockEmbedder()
         self.llm = llm or MockLLM()
         self.store = store or InMemoryVectorStore()
+        self.reranker = reranker
         self.retrieval_k = retrieval_k
+        self.rerank_candidates = rerank_candidates
         self.min_retrieval_score = min_retrieval_score
         self.min_grounding = min_grounding
         self.max_chars = max_chars
@@ -72,11 +77,21 @@ class RAG:
     # -- querying -----------------------------------------------------------
 
     def ask(self, question: str) -> Answer:
-        retrieved = self.store.search(self.embedder.embed(question), k=self.retrieval_k)
-        top_score = retrieved[0].score if retrieved else 0.0
+        query_vector = self.embedder.embed(question)
 
-        if self.guardrails and (not retrieved or top_score < self.min_retrieval_score):
-            return self._refuse(top_score, retrieved)
+        if self.reranker is not None:
+            # Over-fetch cheaply, then rerank and keep the best few.
+            fetch = self.rerank_candidates or max(self.retrieval_k * 3, self.retrieval_k)
+            candidates = self.store.search(query_vector, k=fetch)
+            top_score = candidates[0].score if candidates else 0.0
+            if self.guardrails and (not candidates or top_score < self.min_retrieval_score):
+                return self._refuse(top_score, candidates[: self.retrieval_k])
+            retrieved = self.reranker.rerank(question, candidates)[: self.retrieval_k]
+        else:
+            retrieved = self.store.search(query_vector, k=self.retrieval_k)
+            top_score = retrieved[0].score if retrieved else 0.0
+            if self.guardrails and (not retrieved or top_score < self.min_retrieval_score):
+                return self._refuse(top_score, retrieved)
 
         gen = self.llm.generate(question, retrieved)
         if self.guardrails and not gen.found:

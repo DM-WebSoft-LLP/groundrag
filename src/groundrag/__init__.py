@@ -22,10 +22,11 @@ from .eval import EvalCase, EvalReport, evaluate
 from .grounding import grounding_score
 from .llm import ClaudeLLM, Generation, MockLLM
 from .pipeline import RAG, REFUSAL
+from .reranking import MockReranker, Reranker
 from .store import InMemoryVectorStore, cosine
 from .types import Answer, Chunk, Citation, Document, RetrievedChunk
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "RAG",
@@ -42,6 +43,8 @@ __all__ = [
     "InMemoryVectorStore",
     "MockEmbedder",
     "MockLLM",
+    "MockReranker",
+    "Reranker",
     "RetrievedChunk",
     "__version__",
     "cosine",
