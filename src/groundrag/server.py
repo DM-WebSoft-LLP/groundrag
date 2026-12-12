@@ -12,6 +12,7 @@ The JSON API (`POST /documents`, `POST /ask`) is the same thing for apps.
 
 from __future__ import annotations
 
+import os
 from typing import List, Optional
 
 try:
@@ -60,7 +61,7 @@ def _default_rag() -> RAG:
 
 
 def create_app(rag: Optional[RAG] = None) -> "FastAPI":
-    app = FastAPI(title="GroundRAG", description="RAG you can trust.", version="0.2.0")
+    app = FastAPI(title="GroundRAG", description="RAG you can trust.", version="0.2.1")
     app.state.rag = rag or _default_rag()
 
     @app.get("/", response_class=HTMLResponse)
@@ -107,8 +108,12 @@ def main() -> int:
             "Running the server needs uvicorn. Install:  pip install \"groundrag[server]\""
         ) from exc
 
-    print("GroundRAG server on http://127.0.0.1:8000  (preloaded demo knowledge base)")
-    uvicorn.run(create_app(), host="127.0.0.1", port=8000)
+    # Env-configurable so the same server runs locally and in a container
+    # (e.g. a Hugging Face Space: GROUNDRAG_HOST=0.0.0.0, PORT=7860).
+    host = os.environ.get("GROUNDRAG_HOST", "127.0.0.1")
+    port = int(os.environ.get("PORT") or os.environ.get("GROUNDRAG_PORT") or "8000")
+    print(f"GroundRAG server on http://{host}:{port}  (preloaded demo knowledge base)")
+    uvicorn.run(create_app(), host=host, port=port)
     return 0
 
 

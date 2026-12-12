@@ -26,7 +26,7 @@ from .reranking import MockReranker, Reranker
 from .store import InMemoryVectorStore, cosine
 from .types import Answer, Chunk, Citation, Document, RetrievedChunk
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 __all__ = [
     "RAG",

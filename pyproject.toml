@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "groundrag"
-version = "0.2.0"
+version = "0.2.1"
 description = "RAG you can trust: grounded answers with enforced citations, refusal when the answer isn't in your documents, and a built-in faithfulness eval. Runs zero-key in mock mode. An AI Pod by DMAI / DM WebSoft."
 readme = "README.md"
 requires-python = ">=3.9"
