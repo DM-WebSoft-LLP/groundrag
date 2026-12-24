@@ -85,6 +85,12 @@ question ─▶ embed ─▶ retrieve candidates ─▶ rerank ─▶ top-k
 
 The generator only ever *proposes*; the pipeline verifies the answer is grounded in the retrieved text before returning it. Nothing the model says is trusted blindly.
 
+**Hybrid retrieval.** Embedding search matches on meaning but can miss an exact term (a product name, an error code, an ID). Turn on `hybrid=True` to blend semantic (cosine) and lexical (BM25) scores, so both the meaning and the exact words count. `hybrid_alpha` tunes the mix (1.0 all semantic, 0.0 all keyword). It composes with reranking.
+
+```python
+rag = RAG(hybrid=True, hybrid_alpha=0.5)   # semantic + BM25, then optionally rerank
+```
+
 **Reranking.** Embedding search is cheap but coarse, so GroundRAG can over-fetch candidates and reorder them with a sharper `(question, passage)` scorer before generation - the standard production pattern. Pass one in; the dependency-free `MockReranker` is a lexical cross-encoder stand-in, and a real cross-encoder drops in behind the same one-method interface:
 
 ```python

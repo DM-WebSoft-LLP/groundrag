@@ -62,3 +62,29 @@ def test_server_api_and_ui():
         "/documents", json={"id": "warranty", "text": "The warranty lasts 2 years."}
     )
     assert added.json()["chunks"] >= 1
+
+
+def test_bm25_scores_keyword_overlap():
+    from groundrag.bm25 import BM25Index
+    idx = BM25Index()
+    idx.add(0, "The refund policy allows returns within 30 days")
+    idx.add(1, "Our office is located in Dubai Marina")
+    assert idx.score("refund policy", 0) > idx.score("refund policy", 1)
+
+
+def test_hybrid_retrieval_grounds_and_refuses():
+    from groundrag import RAG
+    from groundrag.cli import KNOWLEDGE_BASE
+    rag = RAG(hybrid=True)
+    rag.add_many(KNOWLEDGE_BASE)
+    good = rag.ask("What is the refund window?")
+    assert not good.refused and good.grounded and "30" in good.text
+    assert rag.ask("Do you have a mobile app?").refused
+
+
+def test_hybrid_plus_reranker_compose():
+    from groundrag import RAG, MockReranker
+    from groundrag.cli import KNOWLEDGE_BASE
+    rag = RAG(hybrid=True, reranker=MockReranker())
+    rag.add_many(KNOWLEDGE_BASE)
+    assert rag.ask("What is the refund window?").grounded

@@ -61,7 +61,7 @@ def _default_rag() -> RAG:
 
 
 def create_app(rag: Optional[RAG] = None) -> "FastAPI":
-    app = FastAPI(title="GroundRAG", description="RAG you can trust.", version="0.2.2")
+    app = FastAPI(title="GroundRAG", description="RAG you can trust.", version="0.3.0")
     app.state.rag = rag or _default_rag()
 
     @app.get("/", response_class=HTMLResponse)

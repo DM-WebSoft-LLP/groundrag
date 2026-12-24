@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Dict, Iterable, List, Optional, Tuple
 
+from .bm25 import BM25Index
 from .chunking import chunk_document
 from .embeddings import Embedder, MockEmbedder
 from .grounding import grounding_score
@@ -41,6 +42,8 @@ class RAG:
         reranker: Optional[Reranker] = None,
         retrieval_k: int = 4,
         rerank_candidates: int = 0,
+        hybrid: bool = False,
+        hybrid_alpha: float = 0.5,
         min_retrieval_score: float = 0.08,
         min_grounding: float = 0.5,
         max_chars: int = 480,
@@ -52,11 +55,14 @@ class RAG:
         self.reranker = reranker
         self.retrieval_k = retrieval_k
         self.rerank_candidates = rerank_candidates
+        self.hybrid = hybrid
+        self.hybrid_alpha = hybrid_alpha
         self.min_retrieval_score = min_retrieval_score
         self.min_grounding = min_grounding
         self.max_chars = max_chars
         self.guardrails = guardrails
         self._chunks: Dict[int, Chunk] = {}
+        self._bm25 = BM25Index()
         self._next_id = 0
 
     # -- indexing -----------------------------------------------------------
@@ -68,6 +74,7 @@ class RAG:
         for chunk in chunks:
             self.store.add(chunk, self.embedder.embed(chunk.text))
             self._chunks[chunk.id] = chunk
+            self._bm25.add(chunk.id, chunk.text)
         self._next_id += len(chunks)
         return len(chunks)
 
@@ -79,19 +86,22 @@ class RAG:
     def ask(self, question: str) -> Answer:
         query_vector = self.embedder.embed(question)
 
+        # Over-fetch when we will reorder (hybrid or rerank), otherwise take top-k directly.
+        over_fetch = self.hybrid or self.reranker is not None
+        fetch = (self.rerank_candidates or max(self.retrieval_k * 3, self.retrieval_k)) \
+            if over_fetch else self.retrieval_k
+        candidates = self.store.search(query_vector, k=fetch)
+
+        # The gate keeps its cosine-scaled meaning: is anything relevant retrieved at all?
+        top_score = candidates[0].score if candidates else 0.0
+        if self.guardrails and (not candidates or top_score < self.min_retrieval_score):
+            return self._refuse(top_score, candidates[: self.retrieval_k])
+
+        if self.hybrid:
+            candidates = self._hybrid_order(question, candidates)
         if self.reranker is not None:
-            # Over-fetch cheaply, then rerank and keep the best few.
-            fetch = self.rerank_candidates or max(self.retrieval_k * 3, self.retrieval_k)
-            candidates = self.store.search(query_vector, k=fetch)
-            top_score = candidates[0].score if candidates else 0.0
-            if self.guardrails and (not candidates or top_score < self.min_retrieval_score):
-                return self._refuse(top_score, candidates[: self.retrieval_k])
-            retrieved = self.reranker.rerank(question, candidates)[: self.retrieval_k]
-        else:
-            retrieved = self.store.search(query_vector, k=self.retrieval_k)
-            top_score = retrieved[0].score if retrieved else 0.0
-            if self.guardrails and (not retrieved or top_score < self.min_retrieval_score):
-                return self._refuse(top_score, retrieved)
+            candidates = self.reranker.rerank(question, candidates)
+        retrieved = candidates[: self.retrieval_k]
 
         gen = self.llm.generate(question, retrieved)
         if self.guardrails and not gen.found:
@@ -112,6 +122,26 @@ class RAG:
         )
 
     # -- helpers ------------------------------------------------------------
+
+    def _hybrid_order(
+        self, question: str, candidates: List[RetrievedChunk]
+    ) -> List[RetrievedChunk]:
+        """Reorder candidates by blending min-max normalized cosine and BM25 scores."""
+        if not candidates:
+            return candidates
+        cos = [c.score for c in candidates]
+        bm = [self._bm25.score(question, c.chunk.id) for c in candidates]
+
+        def _norm(xs: List[float]) -> List[float]:
+            lo, hi = min(xs), max(xs)
+            span = hi - lo
+            return [(x - lo) / span for x in xs] if span > 1e-12 else [0.0 for _ in xs]
+
+        ncos, nbm = _norm(cos), _norm(bm)
+        a = self.hybrid_alpha
+        blended = [a * ncos[i] + (1 - a) * nbm[i] for i in range(len(candidates))]
+        order = sorted(range(len(candidates)), key=lambda i: blended[i], reverse=True)
+        return [candidates[i] for i in order]
 
     def _refuse(self, top_score: float, retrieved: List[RetrievedChunk]) -> Answer:
         return Answer(
