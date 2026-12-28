@@ -95,7 +95,8 @@ def test_answer_to_dict_json_serializable():
 
     from groundrag import RAG
     from groundrag.cli import KNOWLEDGE_BASE
-    rag = RAG(); rag.add_many(KNOWLEDGE_BASE)
+    rag = RAG()
+    rag.add_many(KNOWLEDGE_BASE)
     d = rag.ask("What is the refund window?").to_dict()
     assert d["grounded"] and d["citations"] and "source" in d["citations"][0]
     json.dumps(d)  # must not raise
