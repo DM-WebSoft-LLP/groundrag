@@ -63,3 +63,17 @@ class Answer:
     def ok(self) -> bool:
         """True when a grounded, cited answer was produced."""
         return not self.refused and self.grounded and bool(self.citations)
+
+    def to_dict(self) -> Dict[str, object]:
+        """A JSON-serializable view of the answer (text, flags, citations)."""
+        return {
+            "text": self.text,
+            "grounded": self.grounded,
+            "refused": self.refused,
+            "confidence": self.confidence,
+            "citations": [
+                {"source": c.source, "snippet": c.snippet, "score": c.score,
+                 "chunk_id": c.chunk_id}
+                for c in self.citations
+            ],
+        }
