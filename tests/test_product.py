@@ -92,6 +92,7 @@ def test_hybrid_plus_reranker_compose():
 
 def test_answer_to_dict_json_serializable():
     import json
+
     from groundrag import RAG
     from groundrag.cli import KNOWLEDGE_BASE
     rag = RAG(); rag.add_many(KNOWLEDGE_BASE)
